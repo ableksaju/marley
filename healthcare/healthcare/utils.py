@@ -145,10 +145,10 @@ def get_appointments_to_invoice(patient, company):
 
 			# insurance
 			coverage_details = None
-			if appointment.insurance_coverage:
+			if appointment.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					appointment.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					appointment.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -175,8 +175,8 @@ def get_appointments_to_invoice(patient, company):
 						"reference_type": "Patient Appointment",
 						"reference_name": appointment.name,
 						"income_account": income_account,  # TODO: can be None?
-						"insurance_coverage": appointment.insurance_coverage,
-						"patient_insurance_policy": coverage_details.policy_number,
+						"coverage_eligibility": appointment.coverage_eligibility,
+						"policy_number": coverage_details.policy_number,
 						"insurance_payor": coverage_details.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -243,10 +243,10 @@ def get_encounters_to_invoice(patient, company):
 					income_account = get_income_account(encounter.practitioner, encounter.company)
 				# insurance
 				coverage_details = None
-				if encounter.insurance_coverage:
+				if encounter.coverage_eligibility:
 					coverage_details = frappe.get_cached_value(
-						"Patient Insurance Coverage",
-						encounter.insurance_coverage,
+						"Insurance Coverage Eligibility",
+						encounter.coverage_eligibility,
 						[
 							"status",
 							"coverage",
@@ -273,8 +273,8 @@ def get_encounters_to_invoice(patient, company):
 							"reference_type": "Patient Encounter",
 							"reference_name": encounter.name,
 							"income_account": income_account,
-							"insurance_coverage": encounter.insurance_coverage,
-							"patient_insurance_policy": coverage_details.policy_number,
+							"coverage_eligibility": encounter.coverage_eligibility,
+							"policy_number": coverage_details.policy_number,
 							"insurance_payor": coverage_details.insurance_payor,
 							"service": coverage_details.item_code,
 							"rate": coverage_details.price_list_rate,
@@ -327,10 +327,10 @@ def get_lab_tests_to_invoice(patient, company):
 		)
 		if is_billable:
 			coverage_details = None
-			if lab_test.insurance_coverage:
+			if lab_test.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					lab_test.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					lab_test.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -356,8 +356,8 @@ def get_lab_tests_to_invoice(patient, company):
 					{
 						"reference_type": "Lab Test",
 						"reference_name": lab_test.name,
-						"insurance_coverage": lab_test.insurance_coverage,
-						"patient_insurance_policy": coverage_details.policy_number,
+						"coverage_eligibility": lab_test.coverage_eligibility,
+						"policy_number": coverage_details.policy_number,
 						"insurance_payor": coverage_details.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -397,10 +397,10 @@ def get_clinical_procedures_to_invoice(patient, company):
 		)
 		if procedure.procedure_template and is_billable:
 			coverage_details = None
-			if procedure.insurance_coverage:
+			if procedure.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					procedure.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					procedure.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -426,8 +426,8 @@ def get_clinical_procedures_to_invoice(patient, company):
 					{
 						"reference_type": "Clinical Procedure",
 						"reference_name": procedure.name,
-						"insurance_coverage": procedure.insurance_coverage,
-						"patient_insurance_policy": coverage_details.policy_number,
+						"coverage_eligibility": procedure.coverage_eligibility,
+						"policy_number": coverage_details.policy_number,
 						"insurance_payor": coverage_details.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -669,11 +669,11 @@ def get_emergency_occupancy_qty(occupancy, unit_type):
 
 
 def get_emergency_coverage_line(occupancy, company):
-	if not occupancy.insurance_coverage:
+	if not occupancy.coverage_eligibility:
 		return None
 	coverage = frappe.get_cached_value(
-		"Patient Insurance Coverage",
-		occupancy.insurance_coverage,
+		"Insurance Coverage Eligibility",
+		occupancy.coverage_eligibility,
 		[
 			"status",
 			"coverage",
@@ -698,8 +698,8 @@ def get_emergency_coverage_line(occupancy, company):
 	return {
 		"reference_type": "Emergency Occupancy",
 		"reference_name": occupancy.name,
-		"insurance_coverage": occupancy.insurance_coverage,
-		"patient_insurance_policy": coverage.policy_number,
+		"coverage_eligibility": occupancy.coverage_eligibility,
+		"policy_number": coverage.policy_number,
 		"insurance_payor": coverage.insurance_payor,
 		"service": coverage.item_code,
 		"rate": coverage.price_list_rate,
@@ -764,10 +764,10 @@ def get_therapy_sessions_to_invoice(patient, company):
 			):
 				# insurance
 				coverage_details = None
-				if therapy.insurance_coverage:
+				if therapy.coverage_eligibility:
 					coverage_details = frappe.get_cached_value(
-						"Patient Insurance Coverage",
-						therapy.insurance_coverage,
+						"Insurance Coverage Eligibility",
+						therapy.coverage_eligibility,
 						[
 							"status",
 							"coverage",
@@ -793,8 +793,8 @@ def get_therapy_sessions_to_invoice(patient, company):
 							{
 								"reference_type": "Therapy Session",
 								"reference_name": therapy.name,
-								"patient_insurance_policy": coverage_details.policy_number,
-								"insurance_coverage": therapy.insurance_coverage,
+								"policy_number": coverage_details.policy_number,
+								"coverage_eligibility": therapy.coverage_eligibility,
 								"insurance_payor": therapy.insurance_payor,
 								"service": coverage_details.item_code,
 								"rate": coverage_details.price_list_rate,
@@ -847,10 +847,10 @@ def get_service_requests_to_invoice(patient, company):
 			billable_order_qty = service_request.get("quantity", 1) - service_request.get("qty_invoiced", 0)
 
 			coverage_details = None
-			if service_request.insurance_coverage:
+			if service_request.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					service_request.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					service_request.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -879,8 +879,8 @@ def get_service_requests_to_invoice(patient, company):
 					{
 						"reference_type": "Service Request",
 						"reference_name": service_request.name,
-						"patient_insurance_policy": coverage_details.policy_number,
-						"insurance_coverage": service_request.insurance_coverage,
+						"policy_number": coverage_details.policy_number,
+						"coverage_eligibility": service_request.coverage_eligibility,
 						"insurance_payor": service_request.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -1188,29 +1188,29 @@ def manage_invoice_submit_cancel(doc, method):
 						},
 					)
 		# handle insurance
-		update_insurance_coverage(doc)
+		update_coverage_eligibility(doc)
 
 
-def update_insurance_coverage(sales_invoice):
+def update_coverage_eligibility(sales_invoice):
 	"""
 	Updates Insurance coverage invoice details
 	NOTE: Journal entries should be cancelled by now via Cancel All
 	"""
 	for item in sales_invoice.items:
-		if item.insurance_coverage:
-			coverage = frappe.get_doc("Patient Insurance Coverage", item.insurance_coverage)
+		if item.coverage_eligibility:
+			coverage = frappe.get_doc("Insurance Coverage Eligibility", item.coverage_eligibility)
 			coverage.update_invoice_details(item.qty * -1, item.insurance_coverage_amount * -1)
 
 
 def post_transfer_journal_entry_and_update_coverage(sales_invoice):
 	"""
 	1 - Post Journal Entry to Transfer Patient balance for each coverage
-	2 - Update Insurance Coverage
+	2 - Update Coverage Eligibility
 	TODO: Posting Journal Entries based on Insurance Payor will reduce number of journal entries,
 	but won't be able allow coverage cancel after invoicing. Fix based on feedback
 	"""
 	for item in sales_invoice.items:
-		if not item.insurance_coverage:
+		if not item.coverage_eligibility:
 			continue
 
 		from healthcare.healthcare.doctype.insurance_payor.insurance_payor import (
@@ -1264,7 +1264,7 @@ def post_transfer_journal_entry_and_update_coverage(sales_invoice):
 
 		journal_entry.company = sales_invoice.company
 		journal_entry.posting_date = sales_invoice.posting_date
-		journal_entry.insurance_coverage = item.insurance_coverage
+		journal_entry.coverage_eligibility = item.coverage_eligibility
 
 		for account in jv_accounts:
 			journal_entry.append("accounts", account)
@@ -1272,8 +1272,8 @@ def post_transfer_journal_entry_and_update_coverage(sales_invoice):
 		journal_entry.flags.ignore_permissions = True
 		journal_entry.submit()
 
-		# Update Insurance Coverage
-		coverage = frappe.get_doc("Patient Insurance Coverage", item.insurance_coverage)
+		# Update Coverage Eligibility
+		coverage = frappe.get_doc("Insurance Coverage Eligibility", item.coverage_eligibility)
 		coverage.update_invoice_details(item.qty, item.insurance_coverage_amount)
 
 
@@ -1566,6 +1566,7 @@ def get_patient_vitals(
 		filters={"docstatus": 1, "patient": patient},
 		order_by="signs_date, signs_time",
 		fields=["*"],
+		limit_page_length=0,
 	)
 
 	if len(vitals):
@@ -1592,123 +1593,63 @@ def render_doc_as_html(doctype: str, docname: str, exclude_fields: str | list | 
 	exclude_fields = exclude_fields or []
 	doc = frappe.get_doc(doctype, docname)
 	meta = frappe.get_meta(doctype)
-	doc_html = section_html = section_label = html = ""
-	sec_on = has_data = False
-	col_on = 0
+	sections = []
+	fields = []
+	section_label = ""
+
+	def flush_section():
+		if not fields:
+			return
+
+		title = (
+			f"<h3 class='ph-document-section-title'>{frappe.utils.escape_html(section_label)}</h3>"
+			if section_label
+			else ""
+		)
+		sections.append(
+			f"<section class='ph-document-section'>{title}"
+			f"<div class='ph-document-fields'>{''.join(fields)}</div></section>"
+		)
+		fields.clear()
 
 	for df in meta.fields:
-		# on section break append previous section and html to doc html
 		if df.fieldtype == "Section Break":
-			if has_data and col_on and sec_on:
-				doc_html += section_html + html + "</div>"
-
-			elif has_data and not col_on and sec_on:
-				doc_html += f"""
-					<br>
-					<div class='row'>
-						<div class='col-md-12 col-sm-12'>
-							<b>{section_label}</b>
-						</div>
-					</div>
-					<div class='row'>
-						<div class='col-md-12 col-sm-12'>
-							{section_html} {html}
-						</div>
-					</div>
-				"""
-
-			# close divs for columns
-			while col_on:
-				doc_html += "</div>"
-				col_on -= 1
-
-			sec_on = True
-			has_data = False
-			col_on = 0
-			section_html = html = ""
-
-			if df.label:
-				section_label = df.label
+			flush_section()
+			section_label = df.label or ""
 			continue
 
-		# on column break append html to section html or doc html
 		if df.fieldtype == "Column Break":
-			if sec_on and not col_on and has_data:
-				section_html += f"""
-					<br>
-					<div class='row'>
-						<div class='col-md-12 col-sm-12'>
-							<b>{section_label}</b>
-						</div>
-					</div>
-					<div class='row'>
-						<div class='col-md-4 col-sm-4'>
-							{html}
-						</div>
-				"""
-			elif col_on == 1 and has_data:
-				section_html += "<div class='col-md-4 col-sm-4'>" + html + "</div>"
-			elif col_on > 1 and has_data:
-				doc_html += "<div class='col-md-4 col-sm-4'>" + html + "</div>"
-			else:
-				doc_html += f"""
-					<div class='row'>
-						<div class='col-md-12 col-sm-12'>
-							{html}
-						</div>
-					</div>
-				"""
-
-			html = ""
-			col_on += 1
-
-			if df.label:
-				html += "<br>" + df.label
 			continue
 
-		# on table iterate through items and create table
-		# based on the in_list_view property
-		# append to section html or doc html
 		if df.fieldtype == "Table":
 			items = doc.get(df.fieldname)
 			if not items:
 				continue
 			child_meta = frappe.get_meta(df.options)
+			columns = [field for field in child_meta.fields if field.in_list_view]
+			if not columns:
+				continue
 
-			if not has_data:
-				has_data = True
-			table_head = table_row = ""
-			create_head = True
-
-			for item in items:
-				table_row += "<tr>"
-				for cdf in child_meta.fields:
-					if cdf.in_list_view:
-						if create_head:
-							table_head += "<th class='text-muted'>" + cdf.label + "</th>"
-						if item.get(cdf.fieldname):
-							table_row += "<td>" + cstr(item.get(cdf.fieldname)) + "</td>"
-						else:
-							table_row += "<td></td>"
-
-				create_head = False
-				table_row += "</tr>"
-
-			if sec_on:
-				section_html += f"""
-					<table class='table table-condensed bordered'>
-						{table_head} {table_row}
-					</table>
-				"""
-			else:
-				html += f"""
-					<table class='table table-condensed table-bordered'>
-						{table_head} {table_row}
-					</table>
-				"""
+			table_head = "".join(
+				f"<th>{frappe.utils.escape_html(field.label or field.fieldname)}</th>" for field in columns
+			)
+			table_rows = "".join(
+				"<tr>"
+				+ "".join(
+					f"<td>{frappe.utils.escape_html(cstr(item.get(field.fieldname) or ''))}</td>"
+					for field in columns
+				)
+				+ "</tr>"
+				for item in items
+			)
+			fields.append(
+				f"<div class='ph-document-table-block'>"
+				f"<div class='ph-document-field-label'>{frappe.utils.escape_html(df.label or df.fieldname)}</div>"
+				f"<div class='ph-document-table-scroll'><table><thead><tr>{table_head}</tr></thead>"
+				f"<tbody>{table_rows}</tbody></table></div></div>"
+			)
 			continue
 
-		# on any other field type add label and value to html
 		if (
 			not df.hidden
 			and not df.print_hide
@@ -1716,22 +1657,20 @@ def render_doc_as_html(doctype: str, docname: str, exclude_fields: str | list | 
 			and df.fieldname not in exclude_fields
 		):
 			formatted_value = format_value(doc.get(df.fieldname), meta.get_field(df.fieldname), doc)
-			html += f"<br>{df.label or df.fieldname} : {formatted_value}"
+			field_type_class = (
+				" is-long"
+				if df.fieldtype
+				in ("Text", "Small Text", "Long Text", "Text Editor", "Markdown Editor", "Code")
+				else ""
+			)
+			fields.append(
+				f"<div class='ph-document-field{field_type_class}'>"
+				f"<span class='ph-document-field-label'>{frappe.utils.escape_html(df.label or df.fieldname)}</span>"
+				f"<div class='ph-document-field-value'>{formatted_value}</div></div>"
+			)
 
-			if not has_data:
-				has_data = True
-
-	if sec_on and col_on and has_data:
-		doc_html += section_html + html + "</div></div>"
-	elif sec_on and not col_on and has_data:
-		doc_html += f"""
-			<div class='col-md-12 col-sm-12'>
-				<div class='col-md-12 col-sm-12'>
-					{section_html} {html}
-				</div>
-			</div>
-		"""
-	return {"html": doc_html}
+	flush_section()
+	return {"html": "".join(sections)}
 
 
 def create_healthcare_service_unit_tree_root(doc, method=None):

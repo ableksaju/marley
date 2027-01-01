@@ -295,14 +295,24 @@ class Observation(Document):
 
 @frappe.whitelist()
 def get_observation_details(docname: str) -> tuple[list[dict], int]:
-	observation = get_root_observations(docname)
-
-	out_data, obs_length = aggregate_and_return_observation_data(observation)
-
-	return out_data, obs_length
+	return get_report_observations(docname)
 
 
-def get_root_observations(docname):
+def get_report_observations(docname: str, ignore_permissions: bool = False) -> tuple[list[dict], int]:
+	observations = get_root_observations(docname, ignore_permissions)
+	return aggregate_and_return_observation_data(observations, ignore_permissions)
+
+
+def get_root_observation(observation):
+	seen = set()
+	while observation not in seen:
+		seen.add(observation)
+		observation = frappe.db.get_value("Observation", observation, "parent_observation") or observation
+
+	return observation
+
+
+def get_root_observations(docname, ignore_permissions=False):
 	"""Observations of a Diagnostic Report that are not components of another Observation"""
 	reference = frappe.get_value(
 		"Diagnostic Report", docname, ["docname", "ref_doctype", "patient"], as_dict=True
@@ -321,6 +331,7 @@ def get_root_observations(docname):
 				"docstatus": ["!=", 2],
 			},
 			order_by="creation",
+			ignore_permissions=ignore_permissions,
 		)
 	elif reference.get("ref_doctype") in ("Patient Encounter", "Service Request"):
 		service_requests = get_order_service_requests(
@@ -339,12 +350,13 @@ def get_root_observations(docname):
 				"docstatus": ["!=", 2],
 			},
 			order_by="creation",
+			ignore_permissions=ignore_permissions,
 		)
 
 	return observation
 
 
-def aggregate_and_return_observation_data(observations):
+def aggregate_and_return_observation_data(observations, ignore_permissions=False):
 	out_data = []
 	obs_length = 0
 
@@ -362,8 +374,10 @@ def aggregate_and_return_observation_data(observations):
 			out_data.append({"observation": obs})
 
 		else:
-			child_observations = get_child_observations(obs)
-			obs_dict, obs_length = return_child_observation_data_as_dict(child_observations, obs, obs_length)
+			child_observations = get_child_observations(obs, ignore_permissions)
+			obs_dict, obs_length = return_child_observation_data_as_dict(
+				child_observations, obs, obs_length, ignore_permissions
+			)
 
 			if len(obs_dict) > 0:
 				out_data.append(obs_dict)
@@ -371,7 +385,7 @@ def aggregate_and_return_observation_data(observations):
 	return out_data, obs_length
 
 
-def get_child_observations(obs):
+def get_child_observations(obs, ignore_permissions=False):
 	return frappe.get_list(
 		"Observation",
 		fields=["*"],
@@ -381,10 +395,11 @@ def get_child_observations(obs):
 			"docstatus": ["!=", 2],
 		},
 		order_by="observation_idx",
+		ignore_permissions=ignore_permissions,
 	)
 
 
-def return_child_observation_data_as_dict(child_observations, obs, obs_length=0):
+def return_child_observation_data_as_dict(child_observations, obs, obs_length=0, ignore_permissions=False):
 	obs_list = []
 	has_result = False
 	obs_approved = False
@@ -392,9 +407,13 @@ def return_child_observation_data_as_dict(child_observations, obs, obs_length=0)
 
 	for child in child_observations:
 		if child.get("has_component"):
-			grand_children = get_child_observations(child)
-			grand_dict, obs_length = return_child_observation_data_as_dict(grand_children, child, obs_length)
+			grand_children = get_child_observations(child, ignore_permissions)
+			grand_dict, obs_length = return_child_observation_data_as_dict(
+				grand_children, child, obs_length, ignore_permissions
+			)
 			obs_list.append(grand_dict)
+			if grand_dict.get("has_result"):
+				has_result = True
 			if not grand_dict.get("obs_approved", False):
 				all_children_approved = False
 		else:
@@ -1435,12 +1454,22 @@ def eval_condition_and_formula(d, data):
 		frappe.throw(message, title=_("Error in formula"))
 
 
+def flatten_component_rows(obs_dict):
+	rows = []
+	for row in obs_dict.get(obs_dict.get("observation")) or []:
+		if row.get("has_component"):
+			rows.extend(flatten_component_rows(row))
+		else:
+			rows.append(row)
+	return rows
+
+
 def get_observations_for_medical_record(observation, parent_observation=None):
 	if not observation:
 		return
 
 	if parent_observation:
-		obs_doc = frappe.get_doc("Observation", parent_observation)
+		obs_doc = frappe.get_doc("Observation", get_root_observation(parent_observation))
 	else:
 		obs_doc = frappe.get_doc("Observation", observation)
 
@@ -1460,6 +1489,7 @@ def get_observations_for_medical_record(observation, parent_observation=None):
 	else:
 		child_observations = get_child_observations(obs_doc)
 		obs_dict, _obs_length = return_child_observation_data_as_dict(child_observations, obs_doc)
+		obs_dict[obs_dict["observation"]] = flatten_component_rows(obs_dict)
 
 		if len(obs_dict) > 0:
 			out_data.append(obs_dict)

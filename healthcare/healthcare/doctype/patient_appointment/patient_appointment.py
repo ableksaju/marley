@@ -42,8 +42,8 @@ from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings impor
 	get_income_account,
 	get_receivable_account,
 )
-from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
-	make_insurance_coverage as generate_insurance_coverage,
+from healthcare.healthcare.doctype.insurance_coverage_eligibility.insurance_coverage_eligibility import (
+	make_coverage_eligibility as generate_coverage_eligibility,
 )
 from healthcare.healthcare.utils import get_appointment_billing_item_and_rate
 
@@ -85,7 +85,7 @@ class PatientAppointment(Document):
 
 		doc_before_save = self.get_doc_before_save()
 		if doc_before_save and not doc_before_save.insurance_policy == self.insurance_policy:
-			self.make_insurance_coverage()
+			self.make_coverage_eligibility()
 
 	def on_payment_authorized(self, payment_status):
 		if payment_status in ["Authorized", "Completed"]:
@@ -102,20 +102,20 @@ class PatientAppointment(Document):
 				# TODO: apply insurance coverage
 				frappe.msgprint(
 					_(
-						"Insurance Coverage not created!<br>Not supported as <b>Automate Appointment Invoicing</b> enabled"
+						"Coverage Eligibility not created!<br>Not supported as <b>Automate Appointment Invoicing</b> enabled"
 					),
 					alert=True,
 					indicator="warning",
 				)
 			else:
-				self.make_insurance_coverage()
+				self.make_coverage_eligibility()
 
 		if self.service_request:
 			frappe.db.set_value("Service Request", self.service_request, "status", "completed-Request Status")
 
-	def make_insurance_coverage(self):
+	def make_coverage_eligibility(self):
 		billing_detail = get_appointment_billing_item_and_rate(self)
-		coverage = generate_insurance_coverage(
+		coverage = generate_coverage_eligibility(
 			patient=self.patient,
 			policy=self.insurance_policy,
 			company=self.company,
@@ -129,7 +129,7 @@ class PatientAppointment(Document):
 		if coverage and coverage.get("coverage"):
 			self.db_set(
 				{
-					"insurance_coverage": coverage.get("coverage"),
+					"coverage_eligibility": coverage.get("coverage"),
 					"coverage_status": coverage.get("coverage_status"),
 				}
 			)
@@ -688,8 +688,8 @@ def cancel_appointment(appointment_id):
 	if not appointment.practitioner:
 		return
 
-	if appointment.insurance_coverage:
-		coverage = frappe.get_doc("Patient Insurance Coverage", appointment.insurance_coverage)
+	if appointment.coverage_eligibility:
+		coverage = frappe.get_doc("Insurance Coverage Eligibility", appointment.coverage_eligibility)
 		coverage.cancel()
 
 	if appointment.service_request:
@@ -829,15 +829,14 @@ def check_employee_wise_availability(date, practitioner_doc):
 
 		# check leave status
 		if "hrms" in frappe.get_installed_apps():
-			leave_record = frappe.db.sql(
-				"""select half_day from `tabLeave Application`
-				where employee = %s and %s between from_date and to_date
-				and docstatus = 1""",
-				(employee, date),
+			leave_record = frappe.db.get_value(
+				"Leave Application",
+				{"employee": employee, "from_date": ["<=", date], "to_date": [">=", date], "docstatus": 1},
+				["name", "half_day"],
 				as_dict=True,
 			)
 			if leave_record:
-				if leave_record[0].half_day:
+				if leave_record.half_day:
 					frappe.throw(
 						_("{0} is on a Half day Leave on {1}").format(practitioner_doc.name, date),
 						title=_("Not Available"),
@@ -1148,7 +1147,7 @@ def make_encounter(source_name: str, target_doc: Document | None = None) -> Docu
 					["company", "company"],
 					["appointment_type", "appointment_type"],
 					["insurance_policy", "insurance_policy"],
-					["insurance_coverage", "insurance_coverage"],
+					["coverage_eligibility", "coverage_eligibility"],
 				],
 			}
 		},
@@ -1206,90 +1205,105 @@ def get_events(start: str, end: str, filters: str | None = None) -> list[dict]:
 	:param end: End date-time.
 	:param filters: Filters (JSON).
 	"""
-	from frappe.desk.calendar import get_event_conditions
-	from frappe.desk.reportview import build_match_conditions
-
-	conditions = get_event_conditions("Patient Appointment", filters)
-	match_conditions = build_match_conditions("Patient Appointment")
-
-	if match_conditions:
-		conditions += " and " + match_conditions
-
-	query = """
-		select
-			`tabPatient Appointment`.name,
-			`tabPatient Appointment`.patient,
-			`tabPatient Appointment`.practitioner,
-			`tabPatient Appointment`.status,
-			`tabPatient Appointment`.duration,
-			timestamp(
-				`tabPatient Appointment`.appointment_date,
-				`tabPatient Appointment`.appointment_time
-			) as 'start',
-			`tabAppointment Type`.color
-		from
-			`tabPatient Appointment`
-		left join
-			`tabAppointment Type`
-		on
-			`tabPatient Appointment`.appointment_type = `tabAppointment Type`.name
-		where
-			(`tabPatient Appointment`.appointment_date between %(start)s and %(end)s)
-			and `tabPatient Appointment`.status != 'Cancelled'
-			and `tabPatient Appointment`.docstatus < 2
-	"""
-
-	query += conditions
-
-	data = frappe.db.sql(
-		query,
-		{"start": start, "end": end},
-		as_dict=True,
-		update={"allDay": 0},
+	data = frappe.get_list(
+		"Patient Appointment",
+		fields=EVENT_FIELDS,
+		filters=get_event_filters(filters, start, end),
+		limit=0,
 	)
+	colors = get_appointment_type_colors({item.appointment_type for item in data})
 
 	for item in data:
+		item.color = colors.get(item.pop("appointment_type"))
+		item.start = datetime.datetime.combine(
+			getdate(item.pop("appointment_date")), get_time(item.pop("appointment_time"))
+		)
 		item.end = item.start + datetime.timedelta(minutes=item.duration)
+		item.allDay = 0
 
 	return data
+
+
+EVENT_FIELDS = [
+	"name",
+	"patient",
+	"practitioner",
+	"status",
+	"duration",
+	"appointment_date",
+	"appointment_time",
+	"appointment_type",
+]
+
+
+def get_event_filters(filters, start, end):
+	client_filters = frappe.parse_json(filters) or []
+	if isinstance(client_filters, dict):
+		client_filters = [
+			[field, *value] if isinstance(value, list | tuple) else [field, "=", value]
+			for field, value in client_filters.items()
+		]
+	return [
+		*client_filters,
+		["appointment_date", "between", [start, end]],
+		["status", "!=", "Cancelled"],
+		["docstatus", "<", 2],
+	]
+
+
+def get_appointment_type_colors(appointment_types):
+	names = [name for name in appointment_types if name]
+	if not names:
+		return {}
+	rows = frappe.get_all("Appointment Type", filters={"name": ["in", names]}, fields=["name", "color"])
+	return {row.name: row.color for row in rows}
 
 
 @frappe.whitelist()
 def get_procedure_prescribed(patient: str) -> list[tuple]:
 	frappe.has_permission("Patient", "read", patient, throw=True)
-	return frappe.db.sql(
-		"""
-			SELECT
-				pp.name, pp.procedure, pp.parent, ct.practitioner,
-				ct.encounter_date, pp.practitioner, pp.date, pp.department
-			FROM
-				`tabPatient Encounter` ct, `tabProcedure Prescription` pp
-			WHERE
-				ct.patient=%(patient)s and pp.parent=ct.name and pp.appointment_booked=0
-			ORDER BY
-				ct.creation desc
-		""",
-		{"patient": patient},
-	)
+	encounter = frappe.qb.DocType("Patient Encounter")
+	prescription = frappe.qb.DocType("Procedure Prescription")
+	return (
+		frappe.qb.from_(encounter)
+		.inner_join(prescription)
+		.on(prescription.parent == encounter.name)
+		.select(
+			prescription.name,
+			prescription.procedure,
+			prescription.parent,
+			encounter.practitioner,
+			encounter.encounter_date,
+			prescription.practitioner,
+			prescription.date,
+			prescription.department,
+		)
+		.where((encounter.patient == patient) & (prescription.appointment_booked == 0))
+		.orderby(encounter.creation, order=frappe.qb.desc)
+	).run()
 
 
 @frappe.whitelist()
 def get_prescribed_therapies(patient: str) -> list[tuple]:
 	frappe.has_permission("Patient", "read", patient, throw=True)
-	return frappe.db.sql(
-		"""
-			SELECT
-				t.therapy_type, t.name, t.parent, e.practitioner,
-				e.encounter_date, e.therapy_plan, e.medical_department
-			FROM
-				`tabPatient Encounter` e, `tabTherapy Plan Detail` t
-			WHERE
-				e.patient=%(patient)s and t.parent=e.name
-			ORDER BY
-				e.creation desc
-		""",
-		{"patient": patient},
-	)
+	encounter = frappe.qb.DocType("Patient Encounter")
+	therapy = frappe.qb.DocType("Therapy Plan Detail")
+	return (
+		frappe.qb.from_(encounter)
+		.inner_join(therapy)
+		.on(therapy.parent == encounter.name)
+		.select(
+			therapy.therapy_type,
+			therapy.name,
+			therapy.parent,
+			encounter.practitioner,
+			encounter.encounter_date,
+			encounter.therapy_plan,
+			encounter.medical_department,
+		)
+		.where(encounter.patient == patient)
+		.orderby(encounter.creation, order=frappe.qb.desc)
+	).run()
 
 
 def update_appointment_status():
